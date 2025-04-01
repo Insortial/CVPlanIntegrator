@@ -43,6 +43,7 @@ class MyWindow(QMainWindow):
         self.ui.projectDropdown.addItem("None")
         self.ui.planDropdown.addItem("None")
         self.ui.eoDropdown.addItem("None")
+        self.ui.newEODropdown.addItems([str(num) for num in range(1,11)])
 
         #Setting up Job Variables
         self.job_id = ''
@@ -70,10 +71,11 @@ class MyWindow(QMainWindow):
         self.ui.projectDropdown.activated.connect(self.selectProject)
         self.ui.eoDropdown.activated.connect(self.selectEO)
 
+        #Hide New Inputs
         self.ui.planInput.hide()
         self.ui.projectInput.hide()
         self.ui.builderInput.hide()
-        self.ui.eoInput.hide()
+        self.ui.newEODropdown.hide()
 
         self.retrieveTables()
         self.retrieveBuilders()
@@ -125,11 +127,14 @@ class MyWindow(QMainWindow):
             print(f"Error: {e}")
 
         self.ui.projectDropdown.clear()
-        self.ui.planDropdown.clear()
-        self.ui.eoDropdown.clear()
         self.ui.projectDropdown.addItem("None")
+        self.ui.planDropdown.clear()
         self.ui.planDropdown.addItem("None")
+        self.ui.eoDropdown.clear()
         self.ui.eoDropdown.addItem("None")
+        self.ui.newEODropdown.clear()
+
+        self.ui.newEODropdown.addItems([str(num) for num in range(1,11)])
         
         if(index == 0):
             return
@@ -144,7 +149,6 @@ class MyWindow(QMainWindow):
                        FROM [PlanEO]
                        WHERE planProjectIDFK = ? """
             eos = self.fetchDropDowns(query, [self.project_drop_downs[index - 1][0]])
-
         except pyodbc.Error as e:
             print(f"Error: {e}")
 
@@ -152,13 +156,23 @@ class MyWindow(QMainWindow):
         self.ui.planDropdown.addItem("None")
         self.ui.eoDropdown.clear()
         self.ui.eoDropdown.addItem("None")
+        self.ui.newEODropdown.clear()
 
         if(index == 0):
+            self.ui.newEODropdown.addItems([str(num) for num in range(1,11)])
+            self.eo_drop_downs = []
             return
 
         if len(eos) > 0:
             self.eo_drop_downs = eos
-            self.ui.eoDropdown.addItems([item[1] for item in eos])
+            eoNumbers = [str(item[1]) for item in eos]
+            self.ui.eoDropdown.addItems(eoNumbers)
+
+            if(not self.newProject):
+                self.ui.newEODropdown.clear()
+                for num in range(1, 11):
+                    if str(num) not in [str(item[1]) for item in self.eo_drop_downs]:
+                        self.ui.newEODropdown.addItem(str(num))
 
     def selectEO(self, index):
         try:
@@ -271,6 +285,8 @@ class MyWindow(QMainWindow):
             self.ui.projectDropdown.hide()
             self.ui.projectInput.show()
             self.ui.addProject.setText("Select Project")
+
+            self.ui.newEODropdown.clear()
         else:
             self.ui.projectDropdown.show()
             self.ui.projectInput.hide()
@@ -284,11 +300,14 @@ class MyWindow(QMainWindow):
 
         if(newEO):
             self.ui.eoDropdown.hide()
-            self.ui.eoInput.show()
+            self.ui.newEODropdown.show()
             self.ui.addEO.setText("Select EO")
+
+            if(self.newProject):
+                self.ui.newEODropdown.addItems([str(num) for num in range(1,11)])
         else:
             self.ui.eoDropdown.show()
-            self.ui.eoInput.hide()
+            self.ui.newEODropdown.hide()
             self.ui.addEO.setText("Add EO")
 
         self.ui.projectInput.setText("")
