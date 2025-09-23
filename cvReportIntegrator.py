@@ -271,12 +271,16 @@ class MyWindow(QMainWindow):
                 cabinetID_dict = {}
 
                 #Adding JobInfo to Table
+                self.job_info = self.job_info[['Job_Name', 'Job_Number', 'Key_Name']]
                 self.job_info.insert(1, "lotIDFK", [lotID], True)
                 for _, row in self.job_info.iterrows():
                     job_info_session = server_session.merge(JobInfo(**row.to_dict()))
                     server_session.flush()
                     job_info_id = job_info_session.jobInfoID
 
+                server_session.commit()
+                print("Finished Adding JobInfo")
+                
                 server_session.commit()
                 print("Finished Adding JobInfo")   
 

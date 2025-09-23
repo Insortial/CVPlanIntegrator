@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, SmallInteger, Boolean, LargeBinary
+from sqlalchemy import Column, DateTime, Integer, String, Float, SmallInteger, Boolean, LargeBinary, func
 from sqlalchemy.ext.declarative import declarative_base
 
 Base = declarative_base()
@@ -8,13 +8,16 @@ class PlanBuilder(Base):
 
     planBuilderID = Column(Integer, primary_key=True, autoincrement=True)  # Primary key column
     builderName = Column(String(100), nullable=False)
+    isDeleted = Column(Boolean, default=False)
 
 class PlanEO(Base):
     __tablename__ = 'PlanEO'  # SQL table name
 
     eoID = Column(Integer, primary_key=True, autoincrement=True)  # Primary key column
-    planProjectIDFK = Column(Integer, nullable=False)
+    planProjectIDFK = Column(Integer, nullable=True)
+    projectIDFK = Column(Integer, nullable=True)
     eoPhase = Column(String(10), nullable=False)
+    isDeleted = Column(Boolean, default=False)
 
 class PlanProject(Base):
     __tablename__ = 'PlanProject'  # SQL table name
@@ -22,20 +25,20 @@ class PlanProject(Base):
     planProjectID = Column(Integer, primary_key=True, autoincrement=True)  # Primary key column
     planBuilderIDFK = Column(Integer, nullable=False)
     projectName = Column(String(50), nullable=False)
+    isDeleted = Column(Boolean, default=False)
 
 class JobInfo(Base):
     __tablename__ = 'CV_JobInfo'  # SQL table name
 
     jobInfoID = Column(Integer, primary_key=True, autoincrement=True)  # Primary key column
     lotIDFK = Column(Integer, nullable=True)
+    date = Column(DateTime, default=func.now(), onupdate=func.now())
     eoIDFK = Column(Integer, nullable=True)
     planNumber = Column(String(50), nullable=True)
     Job_Name = Column("Job Name", String(128), nullable=True)
     Job_Number = Column("Job Number", String(50), nullable=True)
     Key_Name = Column("Key Name", String(50), nullable=True)
-    Customer_ID = Column("Customer ID", Integer, nullable=True)
-    Customer_Name = Column("Customer Name", String(50), nullable=True)
-    Customer_Address = Column("Customer Address", String(102), nullable=True)
+    isDeleted = Column(Boolean, default=False)
 
 class Rooms(Base):
     __tablename__ = 'CV_Rooms'  # SQL table name

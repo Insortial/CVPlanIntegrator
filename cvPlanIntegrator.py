@@ -6,7 +6,7 @@ import configparser
 import sqlalchemy as sa
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.engine import URL
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlmodels import JobInfo, PlanBuilder, PlanEO, PlanProject, Rooms, Cabinets
 from PyQt6.QtWidgets import QApplication, QMainWindow
 from PyQt6.QtCore import QTimer
@@ -81,23 +81,25 @@ class MyWindow(QMainWindow):
         self.retrieveBuilders()
 
     def fetchDropDowns(self, query, params=[]):
+        dropDownValues = None
         try:
             connection = pyodbc.connect(server_string)
             cursor = connection.cursor()
 
-            if(len(params) > 0):
-                cursor.execute(query, params)
-            else:
-                cursor.execute(query)
+            if(cursor):
+                if(len(params) > 0):
+                    cursor.execute(query, params)
+                else:
+                    cursor.execute(query)
 
-            dropDownValues = cursor.fetchall()
+                dropDownValues = cursor.fetchall()
         except pyodbc.Error as e:
             print(f"Error: {e}")
 
         finally:
-            if cursor:
+            if 'cursor' in locals():
                 cursor.close()
-            if connection:
+            if 'connection' in locals():
                 connection.close()
         
         return dropDownValues
@@ -105,23 +107,40 @@ class MyWindow(QMainWindow):
     def retrieveBuilders(self):
         self.ui.builderDropdown.clear()
         try:
-            query = """SELECT planBuilderID, builderName
-                       FROM [PlanBuilder]"""
+            query = """SELECT [Customer ID] AS planBuilderID, [Customer Name] AS builderName, 'p&d' AS type
+                        FROM [EXCELP&D].dbo.[Customers]
+                        UNION
+                        SELECT planBuilderID, builderName  + ' (plan)' AS builderName, 'plan' AS type
+                        FROM [PlanBuilder]
+                        WHERE isDeleted = 0"""
             customers = self.fetchDropDowns(query)
         except pyodbc.Error as e:
             print(f"Error: {e}")
 
+        self.ui.builderDropdown.addItem("None")
         if len(customers) > 0:
             self.customer_drop_downs = customers
-            self.ui.builderDropdown.addItem("None")
             self.ui.builderDropdown.addItems([item[1] for item in customers])
 
     def selectBuilder(self, index):
         try:
-            query = """SELECT planProjectID, projectName, planBuilderIDFK
+            if index == 0:
+                return
+            
+            selected = self.customer_drop_downs[index - 1]
+            selectedType = selected[2]
+
+            if(selectedType == 'p&d'):
+                query = """SELECT [Project ID] AS planProjectID, [Project Name] AS projectName, [Customer IDFK] AS planBuilderIDFK , 'p&d' AS type
+                        FROM [EXCELP&D].[dbo].[Projects]
+                        WHERE [Customer IDFK] = ?"""
+            elif(selectedType == 'plan'):
+                query = """SELECT planProjectID, projectName + ' (plan)' AS projectName, planBuilderIDFK, 'plan' AS type
                        FROM [PlanProject]
-                       WHERE planBuilderIDFK = ?"""
-            projects = self.fetchDropDowns(query, [self.customer_drop_downs[index - 1][0]])
+                       WHERE planBuilderIDFK = ? AND isDeleted = 0"""
+            
+            builderID = selected[0]
+            projects = self.fetchDropDowns(query, [builderID])
 
         except pyodbc.Error as e:
             print(f"Error: {e}")
@@ -135,9 +154,6 @@ class MyWindow(QMainWindow):
         self.ui.newEODropdown.clear()
 
         self.ui.newEODropdown.addItems([str(num) for num in range(1,11)])
-        
-        if(index == 0):
-            return
 
         if len(projects) > 0:
             self.project_drop_downs = projects
@@ -145,10 +161,25 @@ class MyWindow(QMainWindow):
 
     def selectProject(self, index):
         try:
-            query = """ SELECT eoID, eoPhase, planProjectIDFK
-                       FROM [PlanEO]
-                       WHERE planProjectIDFK = ? """
-            eos = self.fetchDropDowns(query, [self.project_drop_downs[index - 1][0]])
+            if(index == 0):
+                self.ui.newEODropdown.addItems([str(num) for num in range(1,11)])
+                self.eo_drop_downs = []
+                return
+            
+            selected = self.project_drop_downs[index - 1]
+            selectedType = selected[3]
+
+            if(selectedType == 'p&d'):
+                query = """ SELECT eoID, eoPhase, projectIDFK
+                        FROM [PlanEO]
+                        WHERE projectIDFK = ? AND isDeleted = 0"""
+            elif(selectedType == 'plan'):
+                query = """ SELECT eoID, eoPhase, planProjectIDFK
+                        FROM [PlanEO]
+                        WHERE planProjectIDFK = ? AND isDeleted = 0"""
+                
+            projectID = selected[0]
+            eos = self.fetchDropDowns(query, [projectID])
         except pyodbc.Error as e:
             print(f"Error: {e}")
 
@@ -158,13 +189,8 @@ class MyWindow(QMainWindow):
         self.ui.eoDropdown.addItem("None")
         self.ui.newEODropdown.clear()
 
-        if(index == 0):
-            self.ui.newEODropdown.addItems([str(num) for num in range(1,11)])
-            self.eo_drop_downs = []
-            return
-
+        self.eo_drop_downs = eos
         if len(eos) > 0:
-            self.eo_drop_downs = eos
             eoNumbers = [str(item[1]) for item in eos]
             self.ui.eoDropdown.addItems(eoNumbers)
 
@@ -173,12 +199,18 @@ class MyWindow(QMainWindow):
                 for num in range(1, 11):
                     if str(num) not in [str(item[1]) for item in self.eo_drop_downs]:
                         self.ui.newEODropdown.addItem(str(num))
+        else:
+            self.ui.newEODropdown.clear()
+            self.ui.newEODropdown.addItems([str(num) for num in range(1,11)])
 
     def selectEO(self, index):
         try:
+            if index == 0:
+                return
+            
             query = """SELECT jobInfoID, planNumber, [Job Name]
                        FROM [CV_JobInfo]
-                       WHERE eoIDFK = ?"""
+                       WHERE eoIDFK = ? AND isDeleted = 0"""
             plans = self.fetchDropDowns(query, [self.eo_drop_downs[index - 1][0]])
 
         except pyodbc.Error as e:
@@ -288,6 +320,10 @@ class MyWindow(QMainWindow):
 
             self.ui.newEODropdown.clear()
         else:
+            self.ui.eoDropdown.clear()
+            self.ui.eoDropdown.addItem("None")
+            
+            self.ui.projectDropdown.setCurrentIndex(0)
             self.ui.projectDropdown.show()
             self.ui.projectInput.hide()
             self.ui.addProject.setText("Add Project")
@@ -435,10 +471,15 @@ class MyWindow(QMainWindow):
 
     def pushTables(self):
         try:
+            print(f"New Builder: {self.newBuilder}")
+            print(f"New Project: {self.newProject}")
+            print(f"New E0: {self.newEO}")
+            print(f"New Plan: {self.newPlan}")
             builderIndex = self.ui.builderDropdown.currentIndex() - 1
             projectIndex = self.ui.projectDropdown.currentIndex() - 1
             eoIndex = self.ui.eoDropdown.currentIndex() - 1
             planIndex = self.ui.planDropdown.currentIndex() - 1
+            isPlan = False
             
             plan_builder_id = None
             with server_engine.begin() as conn:
@@ -461,11 +502,11 @@ class MyWindow(QMainWindow):
                     plan_project_id = plan_project_session.planProjectID
                 else:
                     selected_project = self.project_drop_downs[projectIndex]
+                    isPlan = selected_project[3] == 'p&d'
                     plan_project_id = selected_project[0]
 
-
                 if(self.newEO):
-                    eo_session = server_session.merge(PlanEO(planProjectIDFK=plan_project_id, eoPhase=self.ui.eoInput.text()))
+                    eo_session = server_session.merge(PlanEO(planProjectIDFK=plan_project_id if isPlan else None, projectIDFK=plan_project_id if not isPlan else None, eoPhase=self.ui.newEODropdown.currentText()))
                     server_session.flush()
                     eo_id = eo_session.eoID
 
@@ -491,10 +532,8 @@ class MyWindow(QMainWindow):
                         conn.commit()
 
                 #Adding JobInfo to Table
-                #If linking Job Info to lot
-                #self.job_info.insert(1, "lotIDFK", [lotID], True)
-
                 #When adding new plan
+                self.job_info = self.job_info[['Job_Name', 'Job_Number', 'Key_Name', 'planNumber', 'eoIDFK']]
                 for _, row in self.job_info.iterrows():
                     job_info_session = server_session.merge(JobInfo(**row.to_dict()))
                     server_session.flush()
@@ -601,6 +640,14 @@ class MyWindow(QMainWindow):
         self.switchProjectWidget(False)
         self.switchEOWidget(False)
 
+def test_connection(engine, name):
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        print(f"[✓] Connection to {name} successful.")
+    except Exception as e:
+        print(f"[✗] Connection to {name} failed:", e)
+
 if __name__ == "__main__":
     # Get the directory of the running executable
     exe_dir = os.path.dirname(os.path.abspath(__file__))  
@@ -623,14 +670,13 @@ if __name__ == "__main__":
     Server_session = sessionmaker(bind=server_engine)
     server_session = Server_session()
 
-    cv_string = r"server=ECSERVER\SOLID;Database=CVData_2021;Trusted_Connection=Yes;Driver={ODBC Driver 17 for SQL Server}"
-    cv_url = URL.create("mssql+pyodbc", query={"odbc_connect": cv_string})
-    cv_engine = create_engine(cv_url)
-
     report_string = f"DRIVER={{Microsoft Access Driver (*.mdb, *.accdb)}};DBQ={reportURL}"
     report_url = URL.create("access+pyodbc", query={"odbc_connect": report_string})
     report_engine = create_engine(report_url)
 
+    # After creating the engines:
+    test_connection(server_engine, "Production SQL Server")
+    test_connection(report_engine, "Access Report DB")
 
     app = QApplication(sys.argv)
     window = MyWindow()

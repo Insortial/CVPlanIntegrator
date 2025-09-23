@@ -8,6 +8,7 @@
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
+from SearchableComboBox import SearchableComboBox
 
 class Ui_MainWindow(object):
     def setupUi(self, MainWindow):
@@ -63,7 +64,7 @@ class Ui_MainWindow(object):
         self.projectInput = QtWidgets.QLineEdit(parent=self.horizontalLayoutWidget)
         self.projectInput.setObjectName("projectInput")
         self.horizontalLayout.addWidget(self.projectInput)
-        self.projectDropdown = QtWidgets.QComboBox(parent=self.horizontalLayoutWidget)
+        self.projectDropdown = SearchableComboBox(parent=self.horizontalLayoutWidget)
         self.projectDropdown.setObjectName("projectDropdown")
         self.horizontalLayout.addWidget(self.projectDropdown)
         self.horizontalLayoutWidget_2 = QtWidgets.QWidget(parent=self.centralwidget)
@@ -87,7 +88,7 @@ class Ui_MainWindow(object):
         self.builderInput = QtWidgets.QLineEdit(parent=self.horizontalLayoutWidget_3)
         self.builderInput.setObjectName("builderInput")
         self.horizontalLayout_3.addWidget(self.builderInput)
-        self.builderDropdown = QtWidgets.QComboBox(parent=self.horizontalLayoutWidget_3)
+        self.builderDropdown = SearchableComboBox(parent=self.horizontalLayoutWidget_3)
         self.builderDropdown.setObjectName("builderDropdown")
         self.horizontalLayout_3.addWidget(self.builderDropdown)
         self.addBuilder = QtWidgets.QPushButton(parent=self.centralwidget)
