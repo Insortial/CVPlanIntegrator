@@ -606,7 +606,7 @@ class MyWindow(QMainWindow):
 
                 #Adding Cabinets to Table
                 self.cabinet_info["roomIDFK"] = self.cabinet_info["Room ID"].map(roomID_dict)
-                self.cabinet_info = self.cabinet_info.drop(columns=['Room ID', 'Image'])
+                self.cabinet_info = self.cabinet_info.drop(columns=['Room ID', 'Image', 'LeftEndType', 'RightEndType'])
 
                 for _, row in self.cabinet_info.iterrows():
                     instance = server_session.merge(Cabinets(**row.to_dict())) 
@@ -659,6 +659,7 @@ class MyWindow(QMainWindow):
                 print("Finished Adding Stock Cabinets")
 
                 #Adding Parts to Table 
+                self.parts = self.parts.drop(columns=['ID'])
                 self.parts["Quantity"] = self.parts.groupby(['Cabinet ID', 'Part ID', 'Width', 'Length'])['Cabinet ID'].transform('size')
                 unique_parts = self.parts.drop_duplicates(subset=['Cabinet ID', 'Part ID', 'Width', 'Length'], keep='first').copy()
                 print(unique_parts)
@@ -711,7 +712,8 @@ if __name__ == "__main__":
     config.read(config_path)
 
     prodServer = config['DEFAULT']['prodServer']
-    reportURL = config['DEFAULT']['reportURL']
+    userServer = config["DEFAULT"]['userServer']
+    reportDB = config['DEFAULT']['reportDB']
 
     #Database connections
     server_string = f"server={prodServer};Database=EXCELCVJ;Trusted_Connection=Yes;Driver={{ODBC Driver 17 for SQL Server}}"
@@ -721,10 +723,11 @@ if __name__ == "__main__":
     Server_session = sessionmaker(bind=server_engine)
     server_session = Server_session()
 
-    report_string = f"DRIVER={{Microsoft Access Driver (*.mdb, *.accdb)}};DBQ={reportURL}"
-    report_url = URL.create("access+pyodbc", query={"odbc_connect": report_string})
+    report_string = f"server={userServer};Database={reportDB};Trusted_Connection=Yes;Driver={{ODBC Driver 17 for SQL Server}}"
+    report_url = URL.create("mssql+pyodbc", query={"odbc_connect": report_string})
     report_engine = create_engine(report_url)
 
+    print(report_string)
     # After creating the engines:
     test_connection(server_engine, "Production SQL Server")
     test_connection(report_engine, "Access Report DB")
