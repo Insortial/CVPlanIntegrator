@@ -7,7 +7,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.engine import URL
 from sqlalchemy import create_engine, text
-from sqlmodels import JobInfo, PlanBuilder, PlanEO, PlanProject, Rooms, Cabinets
+from sqlmodels import JobInfo, Plan, PlanBuilder, PlanEO, PlanProject, Rooms, Cabinets
 from PyQt6.QtWidgets import QApplication, QMainWindow
 from PyQt6.QtCore import QTimer
 from CVPlanUploader import Ui_MainWindow
@@ -56,6 +56,8 @@ class MyWindow(QMainWindow):
         self.newProject = False
         self.newBuilder = False
 
+        self.isProd = True
+
         #Hide status label
         self.ui.statusLabel.hide()
 
@@ -71,6 +73,14 @@ class MyWindow(QMainWindow):
         self.ui.projectDropdown.activated.connect(self.selectProject)
         self.ui.eoDropdown.activated.connect(self.selectEO)
 
+        #Connecting method to checkbox
+        self.ui.prodCheckBox.clicked.connect(self.prodSelect)
+        self.ui.planCheckBox.clicked.connect(self.planSelect)
+
+        #Disabling EO button and dropdown by default
+        self.ui.addEO.setEnabled(False)
+        self.ui.eoDropdown.setEnabled(False)
+
         #Hide New Inputs
         self.ui.planInput.hide()
         self.ui.projectInput.hide()
@@ -79,6 +89,28 @@ class MyWindow(QMainWindow):
 
         self.retrieveTables()
         self.retrieveBuilders()
+
+    def prodSelect(self):
+        self.isProd = True
+        self.ui.prodCheckBox.setChecked(True)
+        self.retrieveBuilders()
+        self.ui.addEO.setEnabled(False)
+        self.ui.eoDropdown.setEnabled(False)
+        self.resetDropDowns()
+
+        if self.ui.planCheckBox.isChecked():
+            self.ui.planCheckBox.setChecked(False)
+
+    def planSelect(self):
+        self.isProd = False
+        self.ui.planCheckBox.setChecked(True)
+        self.retrieveBuilders()
+        self.ui.addEO.setEnabled(True)
+        self.ui.eoDropdown.setEnabled(True)
+        self.resetDropDowns()
+
+        if self.ui.prodCheckBox.isChecked():
+            self.ui.prodCheckBox.setChecked(False)
 
     def fetchDropDowns(self, query, params=[]):
         dropDownValues = None
@@ -119,6 +151,11 @@ class MyWindow(QMainWindow):
 
         self.ui.builderDropdown.addItem("None")
         if len(customers) > 0:
+            if self.isProd:
+                customers = [item for item in customers if item[2] == 'p&d']
+            else:
+                customers = [item for item in customers if item[2] == 'plan']
+
             self.customer_drop_downs = customers
             self.ui.builderDropdown.addItems([item[1] for item in customers])
 
@@ -170,9 +207,9 @@ class MyWindow(QMainWindow):
             selectedType = selected[3]
 
             if(selectedType == 'p&d'):
-                query = """ SELECT eoID, eoPhase, projectIDFK
-                        FROM [PlanEO]
-                        WHERE projectIDFK = ? AND isDeleted = 0"""
+                query = """SELECT jobInfoIDFK, planNumber, planID, projectIDFK
+                        FROM [EXCELP&D].[dbo].[Plan]
+                        WHERE projectIDFK = ?"""
             elif(selectedType == 'plan'):
                 query = """ SELECT eoID, eoPhase, planProjectIDFK
                         FROM [PlanEO]
@@ -191,14 +228,19 @@ class MyWindow(QMainWindow):
 
         self.eo_drop_downs = eos
         if len(eos) > 0:
-            eoNumbers = [str(item[1]) for item in eos]
-            self.ui.eoDropdown.addItems(eoNumbers)
+            if self.isProd:
+                plans = eos
+                self.plan_drop_downs = plans
+                self.ui.planDropdown.addItems([item[1] for item in plans])
+            else:
+                eoNumbers = [str(item[1]) for item in eos]
+                self.ui.eoDropdown.addItems(eoNumbers)
 
-            if(not self.newProject):
-                self.ui.newEODropdown.clear()
-                for num in range(1, 11):
-                    if str(num) not in [str(item[1]) for item in self.eo_drop_downs]:
-                        self.ui.newEODropdown.addItem(str(num))
+                if(not self.newProject):
+                    self.ui.newEODropdown.clear()
+                    for num in range(1, 11):
+                        if str(num) not in [str(item[1]) for item in self.eo_drop_downs]:
+                            self.ui.newEODropdown.addItem(str(num))
         else:
             self.ui.newEODropdown.clear()
             self.ui.newEODropdown.addItems([str(num) for num in range(1,11)])
@@ -506,15 +548,14 @@ class MyWindow(QMainWindow):
                     plan_project_id = selected_project[0]
 
                 if(self.newEO):
-                    eo_session = server_session.merge(PlanEO(planProjectIDFK=plan_project_id if isPlan else None, projectIDFK=plan_project_id if not isPlan else None, eoPhase=self.ui.newEODropdown.currentText()))
+                    eo_session = server_session.merge(PlanEO(planProjectIDFK=plan_project_id if not isPlan else None, projectIDFK=plan_project_id if isPlan else None, eoPhase=self.ui.newEODropdown.currentText()))
                     server_session.flush()
                     eo_id = eo_session.eoID
 
                     self.job_info.insert(1, "eoIDFK", [eo_id], True)
                 else:
                     selected_eo = self.eo_drop_downs[eoIndex]
-                    self.job_info.insert(1, "eoIDFK", [selected_eo[0]], True)
-
+                    self.job_info.insert(1, "eoIDFK", [None if self.isProd else selected_eo[0]], True)
 
                 if(self.newPlan):
                     self.job_info.insert(1, "planNumber", [self.ui.planInput.text()], True)
@@ -528,7 +569,8 @@ class MyWindow(QMainWindow):
                         #conn.execute(sa.text(f"EXEC delete_CVJ @lotID = {lotID};"))
 
                         #Delete Bid and all associated rows
-                        conn.execute(sa.text(f"EXEC delete_CVJBid @jobInfoID = {retrieved_job_info[0]};"))
+                        if retrieved_job_info[0] is not None:
+                            conn.execute(sa.text(f"EXEC delete_CVJBid @jobInfoID = {retrieved_job_info[0]};"))
                         conn.commit()
 
                 #Adding JobInfo to Table
@@ -541,6 +583,15 @@ class MyWindow(QMainWindow):
 
                 server_session.commit()
                 print("Finished Adding JobInfo")   
+
+                #Updating Plan row with new jobInfoIDFK
+                if self.isProd:
+                    with server_engine.begin() as conn:
+                        selected_plan = self.plan_drop_downs[planIndex]
+                        print(selected_plan)
+                        conn.execute(sa.text(f"UPDATE [EXCELP&D].[dbo].[Plan] SET jobInfoIDFK = {job_info_id} WHERE planID = {selected_plan[2]};"))
+                        conn.commit()
+                print("Finished Updating Plan jobInfoIDFK")
 
                 #Adding Rooms to Table
                 self.room_info["jobInfoIDFK"] = job_info_id

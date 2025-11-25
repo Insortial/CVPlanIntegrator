@@ -3,6 +3,14 @@ from sqlalchemy.ext.declarative import declarative_base
 
 Base = declarative_base()
 
+class Plan(Base):
+    __tablename__ = 'Plan'  # SQL table name
+
+    planID = Column(Integer, primary_key=True, autoincrement=True)  # Primary key column
+    planNumber = Column(String(50), nullable=False)
+    jobInfoIDFK = Column(Integer, nullable=True)
+    projectIDFK = Column(Integer, nullable=False)
+
 class PlanBuilder(Base):
     __tablename__ = 'PlanBuilder'  # SQL table name
 
